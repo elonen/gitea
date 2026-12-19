@@ -332,7 +332,7 @@ func InitDefaultHostKeys(path string) (keyFiles []string, _ error) {
 		return nil, err
 	}
 	var errs []error
-	keyTypes := []generate.SSHKeyType{generate.SSHKeyRSA, generate.SSHKeyECDSA, generate.SSHKeyED25519}
+	keyTypes := []generate.SSHKeyType{generate.SSHKeyRSA, generate.SSHKeyECDSA, generate.SSHKeyED25519, generate.SSHKeyMLDSA44Ed25519}
 	for _, keyType := range keyTypes {
 		keyPath := filepath.Join(path, "gitea."+string(keyType))
 		_, errStatPriv := os.Stat(keyPath)

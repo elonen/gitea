@@ -16,8 +16,10 @@ import (
 	"time"
 
 	auth_model "gitea.dev/models/auth"
+	"gitea.dev/modules/generate"
 	"gitea.dev/modules/git"
 	"gitea.dev/modules/setting"
+	"gitea.dev/modules/ssh"
 	api "gitea.dev/modules/structs"
 
 	"github.com/stretchr/testify/assert"
@@ -54,30 +56,51 @@ func TestSSHShellWelcome(t *testing.T) {
 		ctx := NewAPITestContext(t, "user2", "repo1", auth_model.AccessTokenScopeWriteUser)
 		withKeyFile(t, "welcome-key", func(keyFile string) {
 			t.Run("CreateUserKey", doAPICreateUserKey(ctx, "welcome-key", keyFile))
-
-			privateKey, err := os.ReadFile(keyFile)
-			require.NoError(t, err)
-			signer, err := gossh.ParsePrivateKey(privateKey)
-			require.NoError(t, err)
-
-			client, err := gossh.Dial("tcp", net.JoinHostPort(setting.SSH.ListenHost, strconv.Itoa(setting.SSH.ListenPort)), &gossh.ClientConfig{
-				User:            setting.SSH.BuiltinServerUser,
-				Auth:            []gossh.AuthMethod{gossh.PublicKeys(signer)},
-				HostKeyCallback: gossh.InsecureIgnoreHostKey(),
-			})
-			require.NoError(t, err)
-			defer client.Close()
-
-			session, err := client.NewSession()
-			require.NoError(t, err)
-
-			var stderr bytes.Buffer
-			session.Stderr = &stderr
-			require.NoError(t, session.Shell())
-			require.NoError(t, session.Wait()) // fails unless the server reports exit status 0
-			assert.Contains(t, stderr.String(), "You've successfully authenticated with the SSH key named welcome-key.")
+			assert.Contains(t, sshShellStderr(t, keyFile), "You've successfully authenticated with the SSH key named welcome-key.")
 		})
 	})
+}
+
+func TestSSHPostQuantumKeys(t *testing.T) {
+	onGiteaRun(t, func(t *testing.T, _ *url.URL) {
+		ctx := NewAPITestContext(t, "user2", "repo1", auth_model.AccessTokenScopeWriteRepository, auth_model.AccessTokenScopeWriteUser)
+		userKeyFile := filepath.Join(t.TempDir(), "pq-user-key")
+		require.NoError(t, ssh.GenKeyPair(userKeyFile, generate.SSHKeyMLDSA44Ed25519, 0))
+		deployKeyFile := filepath.Join(t.TempDir(), "pq-deploy-key")
+		require.NoError(t, ssh.GenKeyPair(deployKeyFile, generate.SSHKeyMLDSA44Ed25519, 0))
+
+		t.Run("CreateUserKey", doAPICreateUserKey(ctx, "pq-user-key", userKeyFile))
+		assert.Contains(t, sshShellStderr(t, userKeyFile, gossh.KeyAlgoMLDSA44Ed25519), "You've successfully authenticated with the SSH key named pq-user-key.")
+
+		t.Run("CreateDeployKey", doAPICreateDeployKey(ctx, "pq-deploy-key", deployKeyFile, true))
+		assert.Contains(t, sshShellStderr(t, deployKeyFile), "You've successfully authenticated with an SSH deploy key.")
+	})
+}
+
+// sshShellStderr opens a shell on the built-in SSH server, which exits with the welcome message
+func sshShellStderr(t *testing.T, keyFile string, hostKeyAlgorithms ...string) string {
+	privateKey, err := os.ReadFile(keyFile)
+	require.NoError(t, err)
+	signer, err := gossh.ParsePrivateKey(privateKey)
+	require.NoError(t, err)
+
+	client, err := gossh.Dial("tcp", net.JoinHostPort(setting.SSH.ListenHost, strconv.Itoa(setting.SSH.ListenPort)), &gossh.ClientConfig{
+		User:              setting.SSH.BuiltinServerUser,
+		Auth:              []gossh.AuthMethod{gossh.PublicKeys(signer)},
+		HostKeyCallback:   gossh.InsecureIgnoreHostKey(),
+		HostKeyAlgorithms: hostKeyAlgorithms,
+	})
+	require.NoError(t, err)
+	defer client.Close()
+
+	session, err := client.NewSession()
+	require.NoError(t, err)
+
+	var stderr bytes.Buffer
+	session.Stderr = &stderr
+	require.NoError(t, session.Shell())
+	require.NoError(t, session.Wait()) // fails unless the server reports exit status 0
+	return stderr.String()
 }
 
 func TestPushDeployKeyOnEmptyRepo(t *testing.T) {

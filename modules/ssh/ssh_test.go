@@ -61,7 +61,7 @@ func TestGenKeyPair(t *testing.T) {
 func TestInitKeys(t *testing.T) {
 	tempDir := filepath.Join(t.TempDir(), "ssh")
 
-	keyTypes := []string{"rsa", "ecdsa", "ed25519"}
+	keyTypes := []string{"rsa", "ecdsa", "ed25519", "mldsa44-ed25519"}
 	for _, keyType := range keyTypes {
 		privKeyPath := filepath.Join(tempDir, "gitea."+keyType)
 		pubKeyPath := filepath.Join(tempDir, "gitea."+keyType+".pub")

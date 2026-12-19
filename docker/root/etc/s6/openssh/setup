@@ -19,6 +19,11 @@ if [ ! -f /data/ssh/ssh_host_ecdsa_key ]; then
     ssh-keygen -t ecdsa -b 256 -f /data/ssh/ssh_host_ecdsa_key -N "" > /dev/null
 fi
 
+if [ ! -f /data/ssh/ssh_host_mldsa44_ed25519_key ]; then
+    echo "Generating /data/ssh/ssh_host_mldsa44_ed25519_key..."
+    ssh-keygen -t mldsa44-ed25519 -f /data/ssh/ssh_host_mldsa44_ed25519_key -N "" > /dev/null
+fi
+
 if [ -e /data/ssh/ssh_host_ed25519_cert ]; then
   SSH_ED25519_CERT=${SSH_ED25519_CERT:-"/data/ssh/ssh_host_ed25519_cert"}
 fi
